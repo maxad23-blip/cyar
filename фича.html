@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebAR Авто</title>
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
+
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Видео с камеры на весь экран */
+    #webcam {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    /* Полупрозрачная плашка поверх автомобиля */
+    #ar-card {
+      position: absolute;
+      bottom: 15%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 85%;
+      max-width: 360px;
+      padding: 20px;
+      border-radius: 16px;
+      
+      /* Эффект полупрозрачного стекла */
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      
+      color: #fff;
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    }
+
+    #ar-card.visible {
+      opacity: 1;
+    }
+
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 20px;
+      color: #38bdf8;
+    }
+
+    p {
+      margin: 6px 0;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+
+    #status-bar {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      z-index: 3;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="status-bar">Загрузка модели...</div>
+  <video id="webcam" autoplay playsinline muted></video>
+
+  <div id="ar-card">
+    <h2 id="car-model">Загрузка...</h2>
+    <p><strong>Год:</strong> <span id="car-year"></span></p>
+    <p><strong>Двигатель:</strong> <span id="car-engine"></span></p>
+    <p><strong>Цена:</strong> <span id="car-price"></span></p>
+    <p><strong>Статус:</strong> <span id="car-status"></span></p>
+  </div>
+
+  <script>
+    const video = document.getElementById('webcam');
+    const card = document.getElementById('ar-card');
+    const statusBar = document.getElementById('status-bar');
+    let carData = null;
+    let model = null;
+
+    // 1. Загружаем данные из файла
+    async function loadCarData() {
+      const response = await fetch('cars.json');
+      const data = await response.json();
+      carData = data.default_car;
+      
+      document.getElementById('car-model').textContent = carData.model;
+      document.getElementById('car-year').textContent = carData.year;
+      document.getElementById('car-engine').textContent = carData.engine;
+      document.getElementById('car-price').textContent = carData.price;
+      document.getElementById('car-status').textContent = carData.status;
+    }
+
+    // 2. Запускаем камеру
+    async function setupCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false
+      });
+      video.srcObject = stream;
+      return new Promise(resolve => {
+        video.onloadedmetadata = () => resolve(video);
+      });
+    }
+
+    // 3. Цикл распознавания автомобиля
+    async function detectFrame() {
+      const predictions = await model.detect(video);
+      const carFound = predictions.some(p => p.class === 'car' && p.score > 0.6);
+
+      if (carFound) {
+        card.classList.add('visible');
+        statusBar.textContent = 'Автомобиль обнаружен';
+      } else {
+        card.classList.remove('visible');
+        statusBar.textContent = 'Наведите камеру на автомобиль';
+      }
+
+      requestAnimationFrame(detectFrame);
+    }
+
+    // Запуск всего приложения
+    async function init() {
+      await loadCarData();
+      await setupCamera();
+      model = await cocoSsd.load();
+      statusBar.textContent = 'Наведите камеру на автомобиль';
+      detectFrame();
+    }
+
+    init();
+  </script>
+</body>
+</html>
